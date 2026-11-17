@@ -1425,6 +1425,9 @@ int hts_stats_execute (connection_job_t c, struct raw_message *msg, int op) {
   if (D->uri_size != 6) {
     return -404;
   }
+  if (D->header_size > MAX_HTTP_HEADER_SIZE) {
+    return -414;
+  }
   
   char ReqHdr[MAX_HTTP_HEADER_SIZE];
   assert (rwm_fetch_data (msg, &ReqHdr, D->header_size) == D->header_size);
@@ -2268,6 +2271,10 @@ int f_parse_option (int val) {
     mtproto_front_functions.flags &= ~ENGINE_NO_PORT;
     break;
   case 'D':
+    if (strlen (optarg) > MAX_PROXY_DOMAIN_LENGTH) {
+      kprintf ("'D' option requires a domain name of at most %d characters\n", MAX_PROXY_DOMAIN_LENGTH);
+      usage ();
+    }
     tcp_rpc_add_proxy_domain (optarg);
     domain_count++;
     break;

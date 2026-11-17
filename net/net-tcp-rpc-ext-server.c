@@ -246,7 +246,7 @@ struct domain_info {
   const char *domain;
   struct in_addr target;
   unsigned char target_ipv6[16];
-  short server_hello_encrypted_size;
+  unsigned short server_hello_encrypted_size;
   char use_random_encrypted_size;
   char is_reversed_extension_order;
   struct domain_info *next;
@@ -462,6 +462,7 @@ static unsigned char *create_request (const char *domain) {
 
   int padding_length = TLS_REQUEST_LENGTH - 2 - pos;
   assert (padding_length >= 0);
+  assert (pos - domain_length + MAX_PROXY_DOMAIN_LENGTH <= TLS_REQUEST_LENGTH - 2); // MAX_PROXY_DOMAIN_LENGTH must match the request layout
   add_length (result, &pos, padding_length);
   memset (result + pos, 0, TLS_REQUEST_LENGTH - pos);
   return result;
@@ -471,6 +472,8 @@ static int read_length (const unsigned char *response, int *pos) {
   *pos += 2;
   return response[*pos - 2] * 256 + response[*pos - 1];
 }
+
+#define MAX_TLS_CIPHERTEXT_LENGTH (16384 + 256) // RFC 8446, section 5.2
 
 static int check_response (const unsigned char *response, int len, const unsigned char *request_session_id, int *is_reversed_extension_order, int *encrypted_application_data_length) {
 #define FAIL(error) {                                               \
@@ -556,6 +559,9 @@ static int check_response (const unsigned char *response, int len, const unsigne
   *encrypted_application_data_length = read_length (response, &pos);
   if (*encrypted_application_data_length == 0) {
     FAIL("Receive empty encrypted application data");
+  }
+  if (*encrypted_application_data_length > MAX_TLS_CIPHERTEXT_LENGTH) {
+    FAIL("Receive too long encrypted application data");
   }
 
   CHECK_LENGTH(*encrypted_application_data_length);
@@ -1312,7 +1318,7 @@ int tcp_rpcs_compact_parse_execute (connection_job_t C) {
             generate_public_key (response_buffer + pos + 8);
             pos += 40;
           } else if (tls_server_extensions[i] == 0x2b) {
-            assert (pos + 5 <= response_size);
+            assert (pos + 6 <= response_size);
             memcpy (response_buffer + pos, "\x00\x2b\x00\x02\x03\x04", 6);
             pos += 6;
           } else {
